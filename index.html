@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Vector Engine Workspace</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    
+    body {
+        background-color: #0e1217;
+        color: #00ffaa;
+        font-family: 'Courier New', Courier, monospace;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 15px;
+        overflow: hidden;
+    }
+
+    /* Top Toolbar */
+    .top-toolbar {
+        width: 100%;
+        max-width: 860px;
+        border: 2px solid #00ffaa;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background-color: #0e1217;
+        margin-bottom: 12px;
+    }
+
+    .toolbar-title {
+        font-size: 14px;
+        font-weight: bold;
+        letter-spacing: 1px;
+    }
+
+    .coords-wrapper {
+        display: flex;
+        gap: 15px;
+        align-items: center;
+    }
+
+    .coord-input-box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .coord-input-box label {
+        font-size: 14px;
+        font-weight: bold;
+    }
+
+    .coord-input-box input {
+        width: 50px;
+        background: transparent;
+        border: 1px solid #00ffaa;
+        color: #00ffaa;
+        text-align: center;
+        font-family: inherit;
+        font-size: 15px;
+        padding: 4px;
+        outline: none;
+    }
+
+    .spawn-btn {
+        background: #00ffaa;
+        color: #0e1217;
+        border: none;
+        padding: 6px 22px;
+        font-family: inherit;
+        font-weight: bold;
+        font-size: 14px;
+        cursor: pointer;
+        letter-spacing: 1px;
+    }
+    .spawn-btn:hover { opacity: 0.9; }
+    .spawn-btn:active { transform: scale(0.98); }
+
+    /* Canvas Frame */
+    .viewport-frame {
+        width: 100%;
+        max-width: 860px;
+        flex: 1;
+        border: 2px solid #00ffaa;
+        position: relative;
+        background-color: #0c0f13;
+        margin-bottom: 12px;
+    }
+
+    canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    /* Footer Info */
+    .instruction-bar {
+        width: 100%;
+        max-width: 860px;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #00ffaa;
+        padding: 5px;
+    }
+</style>
+</head>
+<body>
+
+    <!-- Top Action Toolbar Bar Header -->
+    <div class="top-toolbar">
+        <div class="toolbar-title">PLACE BLOCK</div>
+        <div class="coords-wrapper">
+            <div class="coord-input-box"><label>X</label><input type="number" id="blockX" value="0" step="0.5"></div>
+            <div class="coord-input-box"><label>Y</label><input type="number" id="blockY" value="0" step="0.5"></div>
+            <div class="coord-input-box"><label>Z</label><input type="number" id="blockZ" value="-4" step="0.5"></div>
+        </div>
+        <button class="spawn-btn" id="spawnBtn">SPAWN</button>
+    </div>
+
+    <!-- Active Main Matrix Drawing Frame Canvas Viewport -->
+    <div class="viewport-frame">
+        <canvas id="engineCanvas"></canvas>
+    </div>
+
+    <!-- Fixed Informational Utility Binding Layout Row -->
+    <div class="instruction-bar">
+        Viewport Controls: Inverted Arrow Keys (Rotate X/Y) | W/S (Move Forward/Backward) | A/D (Strafe Left/Right) | U/O (Move Cam Up/Down)
+    </div>
+
+<script>
+    const canvas = document.getElementById('engineCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeViewport() {
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+    }
+    window.addEventListener('resize', resizeViewport);
+    resizeViewport();
+
+    // Core Global Shared Engine Matrix Variables Memory Structure Map
+    const state = {
+        angle_x: 0.35,
+        angle_y: 0.45,
+        move_x: 0.0,
+        move_y: 0.0,
+        move_z: 0.0,
+        blocks: [
+            { x: 0.0, y: 0.0, z: -4.0 }
+        ]
+    };
+
+    // Structural Geometry Reference Node Vertices Array Map Coordinates
+    const cubeVertices = [
+        {x:-0.5, y:-0.5, z:-0.5}, // Vertex 0
+        {x: 0.5, y:-0.5, z:-0.5}, // Vertex 1
+        {x: 0.5, y: 0.5, z:-0.5}, // Vertex 2
+        {x:-0.5, y: 0.5, z:-0.5}, // Vertex 3
+        {x:-0.5, y:-0.5, z: 0.5}, // Vertex 4
+        {x: 0.5, y:-0.5, z: 0.5}, // Vertex 5
+        {x: 0.5, y: 0.5, z: 0.5}, // Vertex 6
+        {x:-0.5, y: 0.5, z: 0.5}  // Vertex 7
+    ];
+
+    // RAW FIXED ARRAY: Explicitly flattened layout prevents all line gaps or compiler truncation bugs
+    const cubeEdges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+
+    const activeKeysMap = {};
+    window.addEventListener('keydown', e => {
+        activeKeysMap[e.key.toLowerCase()] = true;
+    }, { capture: true });
+
+    window.addEventListener('keyup', e => {
+        activeKeysMap[e.key.toLowerCase()] = false;
+    }, { capture: true });
+
+    document.getElementById('spawnBtn').addEventListener('click', e => {
+        e.stopPropagation();
+        const x = parseFloat(document.getElementById('blockX').value) || 0;
+        const y = parseFloat(document.getElementById('blockY').value) || 0;
+        const z = parseFloat(document.getElementById('blockZ').value) || 0;
+        state.blocks.push({ x, y, z });
+    });
+
+    // Native Trigonometric Matrix Math Pipeline Calculation Function 
+    function project3DTo2DViewport(vertex, block) {
+        let x = vertex.x + block.x - state.move_x;
+        let y = vertex.y + block.y - state.move_y;
+        let z = vertex.z + block.z - state.move_z;
+
+        // Global Viewport Camera Rotation Matrices
+        let cosY = Math.cos(state.angle_y), sinY = Math.sin(state.angle_y);
+        let x1 = x * cosY - z * sinY;
+        let z1 = x * sinY + z * cosY;
+
+        let cosX = Math.cos(state.angle_x), sinX = Math.sin(state.angle_x);
+        let y2 = y * cosX - z1 * sinX;
+        let z2 = y * sinX + z1 * cosX;
+
+        // Clipping: Prevents distortions when vertices cross behind the camera line plane
+        if (z2 >= 0) return null;
+
+        const perspectiveFovFactor = Math.min(canvas.width, canvas.height) * 0.8;
+        const screenX = canvas.width / 2 + (x1 * perspectiveFovFactor) / -z2;
+        const screenY = canvas.height / 2 - (y2 * perspectiveFovFactor) / -z2;
+
+        return { x: screenX, y: screenY };
+    }
+
+    function processEngineTicks() {
+        // Inverted Arrow Key Rotations
+        if (activeKeysMap['arrowup'])    state.angle_x -= 0.03;
+        if (activeKeysMap['arrowdown'])  state.angle_x += 0.03;
+        if (activeKeysMap['arrowleft'])  state.angle_y += 0.03;
+        if (activeKeysMap['arrowright']) state.angle_y -= 0.03;
+        
+        if (activeKeysMap['u']) state.move_y += 0.05; // Move Cam Up
+        if (activeKeysMap['o']) state.move_y -= 0.05; // Move Cam Down
+
+        // Calculate direction vectors based on the current camera horizontal rotation (Y-Angle)
+        const moveSpeed = 0.05;
+        const cosY = Math.cos(state.angle_y);
+        const sinY = Math.sin(state.angle_y);
+
+        // Forward vector (relative to camera angle)
+        if (activeKeysMap['w']) {
+            state.move_x -= sinY * moveSpeed;
+            state.move_z -= cosY * moveSpeed;
+        }
+        // Backward vector
+        if (activeKeysMap['s']) {
+            state.move_x += sinY * moveSpeed;
+            state.move_z += cosY * moveSpeed;
+        }
+        // Strafe Left vector
+        if (activeKeysMap['a']) {
+            state.move_x -= cosY * moveSpeed;
+            state.move_z += sinY * moveSpeed;
+        }
+        // Strafe Right vector
+        if (activeKeysMap['d']) {
+            state.move_x += cosY * moveSpeed;
+            state.move_z -= sinY * moveSpeed;
+        }
+    }
+
+    function renderFrameBuffer() {
+        ctx.fillStyle = '#0c0f13';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#00ffaa';
+        ctx.font = "bold 15px 'Courier New', monospace";
+        
+        const monitorStrings = [
+            `RotX:  ${state.angle_x.toFixed(2)} (Inverted)`,
+            `RotY:  ${state.angle_y.toFixed(2)} (Inverted)`,
+            `MoveX: ${state.move_x.toFixed(2)} (A/D)`,
+            `MoveY: ${state.move_y.toFixed(2)} (U/O)`,
+            `MoveZ: ${state.move_z.toFixed(2)} (W/S)`,
+            `Total Blocks: ${state.blocks.length}`
+        ];
+        
+        monitorStrings.forEach((textLine, positionIdx) => {
+            ctx.fillText(textLine, 25, 45 + (positionIdx * 22));
+        });
+
+        ctx.strokeStyle = '#00ffaa';
+        ctx.lineWidth = 1.5;
+
+        state.blocks.forEach(block => {
+            const coordinateProjectedCache = cubeVertices.map(v => project3DTo2DViewport(v, block));
+            
+            cubeEdges.forEach(edgePair => {
+                const startPoint = coordinateProjectedCache[edgePair[0]];
+                const endPoint = coordinateProjectedCache[edgePair[1]];
+                
+                if (startPoint && endPoint) {
+                    ctx.beginPath();
+                    ctx.moveTo(startPoint.x, startPoint.y);
+                    ctx.lineTo(endPoint.x, endPoint.y);
+                    ctx.stroke();
+                }
+            });
+        });
+    }
+
+    function executionLoop() {
+        processEngineTicks();
+        renderFrameBuffer();
+        window.requestAnimationFrame(executionLoop);
+    }
+    window.requestAnimationFrame(executionLoop);
+</script>
+</body>
+</html>
